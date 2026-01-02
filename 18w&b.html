@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Aircraft Weight & Balance</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body {
+  margin:0;
+  font-family: 'Segoe UI', Arial;
+  background: radial-gradient(circle at top, #0a1f2f, #000810);
+  color: #eaf6ff;
+  overflow-x: hidden;
+}
+
+/* HUD Grid */
+body::before {
+  content:"";
+  position:fixed; inset:0;
+  background:
+    linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);
+  background-size: 40px 40px;
+  pointer-events:none;
+}
+
+/* Pages */
+.page {display:none; min-height:100vh; padding:25px;}
+.page.active {display:block;}
+
+/* Panel / cockpit style */
+.panel {
+  background: rgba(10,30,50,0.85);
+  backdrop-filter: blur(12px);
+  border-radius: 30px;
+  padding: 25px;
+  box-shadow: 0 0 40px rgba(0,255,255,0.4);
+  max-width: 1100px;
+  margin: auto;
+  animation: fadeIn 0.6s ease;
+  border: 2px solid #00eaff33;
+}
+@keyframes fadeIn {from {opacity:0; transform: translateY(20px);} to {opacity:1; transform:none;}}
+
+/* Buttons */
+button {
+  background: linear-gradient(135deg,#00eaff,#0077ff);
+  color:#001;
+  border:none;
+  padding:12px 28px;
+  font-size:15px;
+  border-radius:25px;
+  font-weight:bold;
+  cursor:pointer;
+  margin:6px;
+  transition:.3s;
+  text-shadow: 0 0 5px #00ffff;
+}
+button:hover {box-shadow:0 0 25px #00eaff, 0 0 40px #00eaff inset;}
+
+/* Aircraft select cards */
+.aircrafts {display:flex; gap:40px; justify-content:center; flex-wrap:wrap;}
+.aircraft {
+  width:260px;
+  background: rgba(255,255,255,0.05);
+  padding:25px;
+  border-radius:25px;
+  text-align:center;
+  cursor:pointer;
+  transition:.3s;
+  border: 2px solid #00eaff33;
+}
+.aircraft:hover {box-shadow:0 0 35px #00eaff;}
+.aircraft.selected {outline:4px solid #00ffcc;}
+.symbol {font-size:52px;}
+
+/* Table */
+table {width:100%; border-collapse:collapse; margin-top:20px;}
+th, td {border:1px solid #ffffff33; padding:8px; text-align:center;}
+th {background:rgba(0,0,0,.4);}
+input {width:80px; padding:6px; border-radius:8px; border:none; text-align:center; background: rgba(255,255,255,0.05); color: #fff;}
+
+/* Result / status */
+.result {
+  margin-top:15px;
+  padding:15px;
+  border-radius:20px;
+  text-align:center;
+  font-family: Consolas, monospace;
+  font-size:17px;
+  border: 2px solid #00eaff44;
+  background: rgba(0,0,0,0.3);
+}
+
+/* Graph / cockpit gauge style */
+#graph {
+  width:100%;
+  max-width:650px;
+  height:430px;
+  margin:auto;
+  border-radius:20px;
+  background:#03162f;
+  position:relative;
+  border:2px solid #00eaff33;
+}
+canvas {position:absolute; left:0; top:0;}
+
+/* Aircraft info display */
+.aircraftInfo {
+  display:flex;
+  justify-content:space-around;
+  margin-top:15px;
+  padding:15px;
+  background: rgba(0,0,0,0.3);
+  border-radius: 15px;
+  border: 1px solid #00eaff33;
+}
+.aircraftInfo div {text-align:center;}
+
+/* Media */
+@media(max-width:650px){
+ table{font-size:12px;}
+ input{width:60px;}
+ button{width:100%;}
+ .aircrafts{flex-direction:column;align-items:center;}
+}
+</style>
+</head>
+<body>
+
+<!-- PAGE 1 -->
+<div class="page active" id="page1">
+<div class="panel" style="text-align:center">
+<h1>STAY WITHIN LIMITS</h1>
+<h3>The Aircraft Weight & Balance Analysis</h3><br>
+<button onclick="goPage(2)">START FLIGHT COMPUTER</button>
+</div>
+</div>
+
+<!-- PAGE 2 -->
+<div class="page" id="page2">
+<div class="panel">
+<h2 style="text-align:center">Select Aircraft</h2>
+<div class="aircrafts">
+<div class="aircraft" id="a152" onclick="selectAircraft('152')">
+<div class="symbol">⌯✈︎</div>
+<h3>Cessna 152</h3>
+</div>
+<div class="aircraft" id="a172" onclick="selectAircraft('172')">
+<div class="symbol">⌯✈︎</div>
+<h3>Cessna 172</h3>
+</div>
+</div>
+<div style="text-align:center;margin-top:25px">
+<button onclick="goPage(1)">⬅ BACK</button>
+</div>
+</div>
+</div>
+
+<!-- PAGE 3 -->
+<div class="page" id="page3">
+<div class="panel">
+<h2 id="aircraftTitle"></h2>
+<div class="aircraftInfo">
+ <div><strong>MTOW:</strong> <span id="mtow">—</span></div>
+ <div><strong>MLW:</strong> <span id="mlw">—</span></div>
+ <div><strong>CG Limits:</strong> <span id="cgLimit">—</span></div>
+</div>
+<table>
+<tr><th>Item</th><th>Weight (lb)</th><th>Arm (in)</th><th>Moment</th></tr>
+<tr>
+<td>Basic Empty Weight</td>
+<td id="bew"></td>
+<td id="bewArm"></td>
+<td id="bewMoment"></td>
+</tr>
+<tr>
+<td>Pilot</td>
+<td><input id="pw" oninput="calc()"></td>
+<td id="pA"></td>
+<td id="pM"></td>
+</tr>
+<tr>
+<td>Co-Pilot</td>
+<td><input id="cw" oninput="calc()"></td>
+<td id="cA"></td>
+<td id="cM"></td>
+</tr>
+<tr>
+<td>Rear Passenger</td>
+<td><input id="rw" oninput="calc()"></td>
+<td id="rA"></td>
+<td id="rM"></td>
+</tr>
+<tr>
+<td>Baggage</td>
+<td><input id="bw" oninput="calc()"></td>
+<td id="bA"></td>
+<td id="bM"></td>
+</tr>
+<tr>
+<td>Fuel (gal)</td>
+<td><input id="fg" oninput="calc()"></td>
+<td id="fA"></td>
+<td id="fM"></td>
+</tr>
+</table>
+<div class="result" id="result"></div>
+<div style="text-align:center">
+<button onclick="finalCheck()">FINAL CHECK</button>
+<button onclick="resetInputs()">RESET</button>
+<button onclick="goPage(4)">VIEW CG ENVELOPE</button>
+<button onclick="window.print()">EXPORT PDF</button>
+<button onclick="goPage(2)">⬅ BACK</button>
+</div>
+</div>
+</div>
+
+<!-- PAGE 4 -->
+<div class="page" id="page4">
+<div class="panel">
+<h2 style="text-align:center">Center of Gravity Envelope (POH)</h2>
+<div id="graph">
+<canvas id="cgCanvas" width="650" height="430"></canvas>
+</div>
+<br>
+<button onclick="goPage(3)">⬅ BACK</button>
+</div>
+</div>
+
+<script>
+const FUEL_LB = 6;
+let aircraft={}, cg=0, tw=0, tm=0;
+let animatedX=null, animatedY=null;
+let warningAudio=null;
+let pulse=0;
+
+function goPage(n){
+ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+ document.getElementById("page"+n).classList.add("active");
+}
+
+function selectAircraft(type){
+ document.querySelectorAll('.aircraft').forEach(a=>a.classList.remove('selected'));
+ if(type==="152"){
+     aircraft = {
+      name:"Cessna 152",
+      bew:1085, arm:32,
+      pA:39, cA:39, rA:0, bA:64, fA:42.17,
+      mtow:1670, mlw:1670,
+      cgLimits:{forward:31,aft:36.5},
+      envelope:[{cg:31,w:1085},{cg:31,w:1670},{cg:36.5,w:1650},{cg:36.5,w:1085}]
+     };
+ } else {
+     aircraft = {
+      name:"Cessna 172",
+      bew:1680, arm:39,
+      pA:37, cA:37, rA:73, bA:95, fA:48,
+      mtow:2300, mlw:2300,
+      cgLimits:{forward:35,aft:47.3},
+      envelope:[{cg:35,w:1680},{cg:35,w:2300},{cg:47.3,w:2300},{cg:47.3,w:1680}]
+     };
+ }
+ document.getElementById("a"+type).classList.add("selected");
+ aircraftTitle.innerText = aircraft.name;
+ bew.innerText = aircraft.bew;
+ bewArm.innerText = aircraft.arm;
+ bewMoment.innerText = (aircraft.bew * aircraft.arm).toFixed(1);
+ pA.innerText = aircraft.pA;
+ cA.innerText = aircraft.cA;
+ rA.innerText = aircraft.rA || "—";
+ bA.innerText = aircraft.bA;
+ fA.innerText = aircraft.fA;
+ mtow.innerText = aircraft.mtow + " lb";
+ mlw.innerText = aircraft.mlw + " lb";
+ cgLimit.innerText = aircraft.cgLimits.forward + " in - " + aircraft.cgLimits.aft + " in";
+ animatedX = animatedY = null;
+ if(warningAudio){warningAudio.pause();}
+ goPage(3);
+}
+
+function calc(){
+ let pwv=+pw.value||0, cwv=+cw.value||0, rwv=+rw.value||0, bwv=+bw.value||0;
+ let fuelLb=(+fg.value||0)*FUEL_LB;
+ pM.innerText=(pwv*aircraft.pA).toFixed(1);
+ cM.innerText=(cwv*aircraft.cA).toFixed(1);
+ rM.innerText=(rwv*aircraft.rA).toFixed(1);
+ bM.innerText=(bwv*aircraft.bA).toFixed(1);
+ fM.innerText=(fuelLb*aircraft.fA).toFixed(1);
+ tw = aircraft.bew + pwv + cwv + rwv + bwv + fuelLb;
+ tm = aircraft.bew*aircraft.arm + pwv*aircraft.pA + cwv*aircraft.cA + rwv*aircraft.rA + bwv*aircraft.bA + fuelLb*aircraft.fA;
+ cg = tm / tw;
+}
+
+function finalCheck(){
+ let safe = tw <= aircraft.mtow && cg >= aircraft.cgLimits.forward && cg <= aircraft.cgLimits.aft;
+ result.style.background = safe ? "#0f5132" : "#842029";
+ result.innerHTML = `TOTAL WEIGHT: ${tw.toFixed(1)} lb<br>
+ TOTAL MOMENT: ${tm.toFixed(1)} lb·in<br>
+ CG: ${cg.toFixed(2)} in<br>
+ STATUS: ${safe?"SAFE FOR FLIGHT":"NOT SAFE FOR FLIGHT"}`;
+ drawGraph(safe);
+ if(!safe){
+     if(!warningAudio){
+         warningAudio = new Audio("https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg");
+         warningAudio.loop = true;
+         warningAudio.play();
+     }
+ } else {
+     if(warningAudio){warningAudio.pause(); warningAudio=null;}
+ }
+}
+
+function resetInputs(){ pw.value=cw.value=rw.value=bw.value=fg.value=''; calc(); finalCheck(); }
+
+function drawGraph(safe){
+ const c=document.getElementById("cgCanvas");
+ const ctx=c.getContext("2d");
+ const xMin = Math.floor(aircraft.cgLimits.forward)-5;
+ const xMax = Math.ceil(aircraft.cgLimits.aft)+5;
+ const yMax = aircraft.mtow+200;
+ const mapX = x=>60 + ((x-xMin)/(xMax-xMin))*520;
+ const mapY = y=>350 - (y/yMax)*300;
+ const targetX = Math.max(60, Math.min(mapX(cg), 580));
+ const targetY = Math.max(30, Math.min(mapY(tw), 350));
+ if(animatedX===null){animatedX=targetX; animatedY=targetY;}
+ pulse+=0.1;
+ function animate(){
+     ctx.clearRect(0,0,c.width,c.height);
+
+     // Grid lines
+     ctx.strokeStyle="rgba(255,255,255,0.2)";
+     ctx.lineWidth=1;
+     for(let gx=xMin; gx<=xMax; gx+=1){
+         let x = mapX(gx);
+         ctx.beginPath(); ctx.moveTo(x,30); ctx.lineTo(x,350); ctx.stroke();
+         ctx.fillStyle="white"; ctx.fillText(gx.toFixed(1),x-10,365);
+     }
+     for(let gy=0; gy<=yMax; gy+=200){
+         let y = mapY(gy);
+         ctx.beginPath(); ctx.moveTo(60,y); ctx.lineTo(580,y); ctx.stroke();
+         ctx.fillStyle="white"; ctx.fillText(gy,10,y+5);
+     }
+
+     // Yellow envelope
+     ctx.beginPath();
+     aircraft.envelope.forEach((p,i)=>{
+         let x = mapX(p.cg);
+         let y = mapY(p.w);
+         if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+     });
+     ctx.closePath();
+     ctx.fillStyle="rgba(255,255,0,0.3)";
+     ctx.fill();
+     ctx.strokeStyle="yellow";
+     ctx.lineWidth=2;
+     ctx.stroke();
+
+     // CG dot
+     animatedX += (targetX-animatedX)*0.08;
+     animatedY += (targetY-animatedY)*0.08;
+     ctx.beginPath();
+     ctx.arc(animatedX,animatedY,10,0,Math.PI*2);
+     ctx.fillStyle = (cg >= aircraft.cgLimits.forward && cg <= aircraft.cgLimits.aft) ? "#00ff99" : "red";
+     ctx.fill();
+     ctx.fillStyle="white";
+     ctx.fillText("CG",animatedX+12,animatedY-12);
+
+     // Axes
+     ctx.strokeStyle="white";
+     ctx.lineWidth=1;
+     ctx.strokeRect(60,30,520,320);
+     ctx.fillStyle="white";
+     ctx.fillText("Weight (lb)",10,200);
+     ctx.fillText("CG (in)",210,415);
+
+     // Cockpit gauge arcs
+     ctx.strokeStyle = "rgba(0,255,255,0.3)";
+     ctx.lineWidth=3;
+     ctx.beginPath();
+     ctx.arc(60,350,50,0,-Math.PI/2);
+     ctx.stroke();
+     ctx.beginPath();
+     ctx.arc(580,30,50,Math.PI,Math.PI*1.5);
+     ctx.stroke();
+
+     // Blinking quote
+     let alpha = Math.sin(pulse)*0.5 + 0.5; // blink effect
+     ctx.save();
+     ctx.translate(c.width/2, c.height/2);
+     ctx.font = "20px Segoe UI";
+     ctx.textAlign = "center";
+     ctx.fillStyle = safe ? `rgba(0,255,153,${alpha})` : `rgba(255,85,85,${alpha})`;
+     let quote = safe ? "ALL BALANCED, READY TO DANCE WITH THE CLOUDS" : "CENTER OF GRAVITY SAYS NOPE";
+     ctx.fillText(quote,0,0);
+     ctx.restore();
+
+     requestAnimationFrame(animate);
+ }
+ animate();
+}
+</script>
+</body>
+</html>
+
